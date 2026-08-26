@@ -1,168 +1,216 @@
-# Calorie Tracker — V1 MVP
+# Calorie Tracker
 
-This repository contains a V1 MVP for an AI-powered calorie & protein tracker where users send a photo to a Telegram bot and view analyzed meals on a React dashboard.
+A personal calorie tracker with a React dashboard, MongoDB nutrition catalog, Gemini image analysis, and Telegram bot integration. Send a food photo from the dashboard or Telegram, review the detected meal, and track daily nutrition against personal goals.
 
-Summary
-- Telegram bot receives images
-- Backend calls a vision-capable AI to identify foods and estimate portions
-- Backend calculates nutrition using an internal MongoDB food database
-- Meals are stored in MongoDB and surfaced in a React + Vite dashboard
+## Project Structure
 
-Folder structure
-
-```
+```text
 calorie-tracker/
-├── client/                # Vite React frontend (Tailwind, Recharts)
-├── server/                # Express backend (routes, models, services)
-├── .env.example
-├── README.md
-└── .gitignore
+├── client/                # React + Vite + Tailwind frontend
+├── server/                # Express + MongoDB backend
+├── .env.example           # Server environment variable template
+├── .gitignore
+└── README.md
 ```
 
-Quickstart
+## Local Development
 
-1. Install backend dependencies, seed DB, and start backend:
+### Backend
 
 ```powershell
 cd server
-npm install
-npm run seed   # populate initial Food collection
+npm ci
+npm run seed
 npm run dev
 ```
 
-2. Install frontend dependencies and start frontend:
+The backend starts on `http://localhost:6001` when `PORT=6001` is set, or on the port supplied by the environment.
+
+### Frontend
 
 ```powershell
 cd client
-npm install
+npm ci
 npm run dev
 ```
 
-Open the frontend at the address printed by Vite (default http://localhost:5173) and the backend at http://localhost:5000.
+The Vite frontend normally starts on `http://localhost:5173`.
 
-Environment variables
+## Environment Variables
 
-Copy `.env.example` to `.env` in the `server/` folder and fill values:
+Create `server/.env` from `.env.example`. Never commit `.env` files or secret values.
 
-- `PORT` - server port (default 5000)
-- `MONGODB_URI` - MongoDB connection string
-- `JWT_SECRET` - JWT signing secret
-- `TELEGRAM_BOT_TOKEN` - Telegram bot token
-- `TELEGRAM_WEBHOOK_URL` - Public URL for the Telegram webhook (set when configuring webhook)
-- `AI_API_KEY` - API key for the vision AI service
-- `AI_API_URL` - URL endpoint for the vision AI service (optional; if unset, a mocked response is used)
-- `AI_MODEL` - optional model identifier passed to the AI service
-- `CLIENT_URL` - frontend URL (used for production links)
+### Server
 
-Client-side environment (optional): create a `.env` or set environment variables for Vite.
-- `VITE_API_URL` - base API URL for frontend (defaults to http://localhost:5000/api)
+| Variable | Purpose |
+| --- | --- |
+| `PORT` | HTTP port. Render supplies this automatically. |
+| `MONGODB_URI` | MongoDB or MongoDB Atlas connection string. |
+| `JWT_SECRET` | Secret used to sign login tokens. |
+| `TELEGRAM_BOT_TOKEN` | BotFather token used by Telegram polling and API calls. |
+| `TELEGRAM_WEBHOOK_URL` | Optional webhook URL; polling is the normal deployment mode. |
+| `AI_PROVIDER` | Set to `gemini` for Gemini image analysis. |
+| `AI_API_KEY` | Gemini API key. |
+| `AI_API_URL` | Gemini `generateContent` endpoint. |
+| `AI_MODEL` | Gemini model name. |
+| `CLIENT_URL` | Optional frontend URL for production configuration. |
 
-MongoDB setup
+### Client
 
-- Local: install MongoDB and set `MONGODB_URI=mongodb://127.0.0.1:27017/calorie-tracker`.
-- Atlas: create a cluster and set `MONGODB_URI` accordingly.
-- Run `npm run seed` in `server/` to populate initial `Food` documents.
+Set `VITE_API_URL` in `client/.env` for local development or in the frontend hosting provider:
 
-Telegram bot setup
-
-1. Create a bot via BotFather in Telegram. Save the token and put it in `TELEGRAM_BOT_TOKEN`.
-2. Host your backend with a public HTTPS URL (ngrok is fine for local dev):
-
-```powershell
-ngrok http 5000
-# take the https://... URL and set TELEGRAM_WEBHOOK_URL to https://your-url/api/telegram/webhook
+```dotenv
+VITE_API_URL=http://localhost:6001/api
 ```
 
-3. Register the webhook:
+For the deployed backend:
 
-```bash
-curl "https://api.telegram.org/bot<YOUR_BOT_TOKEN>/setWebhook?url=https://your-public-host/api/telegram/webhook"
+```dotenv
+VITE_API_URL=https://caloriecounter-oh79.onrender.com/api
 ```
 
-4. Link accounts: from the dashboard you can generate a short `Link Code` (expires in 15 minutes). Send `/link CODE` to the bot from your Telegram account to bind `telegramId` → your web user.
+## Food Analysis
 
-AI (vision) integration
+`server/src/services/visionService.js` converts incoming images to JPEG, limits them to 1600px, encodes them as base64, and sends Gemini a `generateContent` request using `contents[].parts[]` with an `inlineData` image part and a text prompt.
 
-- The backend calls `AI_API_URL` with a multipart `file` field; the response must be structured JSON describing the meal:
-
-Expected AI response schema (example):
+Gemini must return JSON in this shape:
 
 ```json
 {
-	"mealName": "Lunch",
+	"mealName": "Misal",
 	"items": [
-		{ "name": "Chapati", "quantity": 3, "estimatedWeightGrams": 120, "confidence": 0.91 },
-		{ "name": "Dal", "quantity": 1, "estimatedWeightGrams": 180, "confidence": 0.87 }
+		{
+			"name": "Misal Pav",
+			"quantity": 1,
+			"estimatedWeightGrams": 300,
+			"nutrition": {
+				"calories": 600,
+				"proteinGrams": 20,
+				"carbsGrams": 75,
+				"fatGrams": 22,
+				"fiberGrams": 10
+			},
+			"confidence": 0.9
+		}
 	],
-	"overallConfidence": 0.89
+	"overallConfidence": 0.9
 }
 ```
 
-- The server will validate the JSON. If you don't configure `AI_API_URL` / `AI_API_KEY`, the server uses a mocked response for development.
-- Do NOT return free-form text — the AI endpoint must return structured JSON only.
+Nutrition calculation prefers matching `Food` records and their per-100g values. When no food match exists, it falls back to Gemini's per-item estimate and marks the item `needs_review`.
 
-API endpoints
+## Telegram Bot
 
-Authentication
-- `POST /api/auth/register` — register: { name, email, password }
-- `POST /api/auth/login` — login: { email, password } -> { token }
-- `GET  /api/auth/me` — returns current user (requires Authorization header `Bearer <token>`)
+The backend starts Telegram polling when `TELEGRAM_BOT_TOKEN` is available. Only one backend instance should run polling for this bot.
 
-Users
-- `GET  /api/users/profile` — profile (protected)
-- `PUT  /api/users/profile` — update profile (protected)
-- `PUT  /api/users/goals` — set goals (protected)
-- `POST /api/users/link-code` — generate a short link code for Telegram linking (protected)
+Supported commands:
 
-Meals
-- `GET /api/meals` — list user's meals (protected)
-- `GET /api/meals/:id` — meal detail (protected)
-- `DELETE /api/meals/:id` — delete meal (protected)
+```text
+/start    Welcome message
+/today    Today's nutrition totals
+/meals    Today's saved meals
+/summary  Today's progress against goals
+/help     Command help
+/link CODE Link Telegram to a dashboard account
+```
 
-Dashboard
-- `GET /api/dashboard/today` — today's totals and meals (protected)
-- `GET /api/dashboard/weekly` — weekly calories/protein (protected)
+The bot also responds to `Hi` and `Thanks`. Direct photos are analyzed only when the Telegram chat ID is linked to a user in MongoDB. Unlinked users receive a rejection message and no image is downloaded or analyzed.
 
-Telegram
-- `POST /api/telegram/webhook` — Telegram webhook endpoint (set as your bot webhook). The webhook handles `/link CODE` messages and photo messages. Photos are downloaded, analyzed, and saved if the Telegram user is linked to an account.
-- `POST /api/telegram/link` — link via API (used internally)
+To link an account, log in to the dashboard, generate a Telegram link code from Profile, and send `/link CODE` to the bot. Codes expire after 15 minutes.
 
-Seeding the food database
+The project also includes `POST /api/telegram/webhook` for webhook deployments. Do not use webhook delivery and polling at the same time. For the current Render setup, polling is recommended and no webhook needs to be registered.
 
-Run the seed script to insert initial Indian food items into the `Food` collection:
+## API Endpoints
+
+### Authentication
+
+- `POST /api/auth/register` - create an account
+- `POST /api/auth/login` - return a JWT
+- `GET /api/auth/me` - return the current user
+
+### Users
+
+- `GET /api/users/profile`
+- `PUT /api/users/profile`
+- `PUT /api/users/goals`
+- `POST /api/users/link-code`
+
+### Meals and Dashboard
+
+- `POST /api/meals/upload` - analyze and save a base64 or URL image
+- `GET /api/meals`
+- `GET /api/meals/:id`
+- `DELETE /api/meals/:id`
+- `GET /api/dashboard/today`
+- `GET /api/dashboard/weekly`
+
+All user and meal endpoints require `Authorization: Bearer <token>` unless noted otherwise. The backend health check is `GET /health`.
+
+## Seeding MongoDB
+
+From the `server` directory:
 
 ```powershell
-cd server
 npm run seed
 ```
 
-Development notes & security
+The seed script deletes all existing `Food` documents and inserts the built-in Indian food catalog. Run it against the intended database only.
 
-- Passwords are hashed with `bcrypt` and authentication uses JWT. Keep `JWT_SECRET` safe.
-- The AI API key and Telegram bot token must remain secret — do not expose them to the frontend.
-- The server includes a simple rate limiter to avoid abuse.
-- Nutrition values are computed from the server-side `Food` collection (do not rely entirely on the AI for calories).
-- Unmatched AI items are marked `needs_review` and not assigned random nutrition values.
+## Render Deployment
 
-Production considerations
+Deploy the backend and frontend separately.
 
-- Use HTTPS and a proper domain for Telegram webhooks.
-- Run behind a process manager (PM2) or containerize the app for production.
-- Configure persistent storage for uploaded images (S3 or similar) if you plan to keep images long-term.
+### Backend Web Service
 
-Where to look in the code
+```text
+Root Directory: server
+Runtime: Node
+Build Command: npm ci
+Start Command: npm start
+Health Check Path: /health
+```
+
+Add the server variables listed above in Render. Do not use Docker unless a Dockerfile is added. Do not set `PORT` manually. Keep the service to one instance while using Telegram polling.
+
+### Frontend Static Site
+
+```text
+Root Directory: client
+Build Command: npm ci && npm run build
+Publish Directory: dist
+```
+
+Set:
+
+```text
+VITE_API_URL=https://caloriecounter-oh79.onrender.com/api
+```
+
+Add a rewrite so React Router routes work after refresh:
+
+```text
+Source: /*
+Destination: /index.html
+Action: Rewrite
+```
+
+Render's free web service may sleep after inactivity, which can delay Telegram polling. A continuously running paid service is more reliable for a bot.
+
+## Security
+
+- Rotate any secret that has been exposed in logs, screenshots, or chat.
+- Keep `MONGODB_URI`, `JWT_SECRET`, `TELEGRAM_BOT_TOKEN`, and `AI_API_KEY` only in environment variables.
+- Do not put server secrets in `client/.env` or any `VITE_*` variable.
+- The repository ignores environment files, dependencies, build output, logs, uploads, and temporary test images.
+
+## Useful Files
 
 - Backend entry: `server/src/server.js`
-- Models: `server/src/models/` (User, Meal, Food)
-- Vision integration: `server/src/services/visionService.js`
-- Nutrition calc: `server/src/services/nutritionService.js`
-- Telegram: `server/src/routes/telegram.js` and `server/src/services/telegramService.js`
-- Frontend entry: `client/src/main.jsx`
-- Frontend pages: `client/src/pages/` (Dashboard, Meals, Profile, Login, Register)
-
-If you want, I can:
-- Add Dockerfiles and docker-compose for easy local setup
-- Integrate a real vision API (I can add OpenAI example code) and show exact prompts
-- Add end-to-end tests or Postman collection for APIs
-
-Enjoy — tell me which next step you want me to work on (Docker, AI integration, or README polish).
+- Gemini integration: `server/src/services/visionService.js`
+- Nutrition calculation: `server/src/services/nutritionService.js`
+- Telegram polling: `server/src/services/telegramService.js`
+- Telegram commands: `server/src/services/telegramCommands.js`
+- Telegram webhook: `server/src/routes/telegram.js`
+- Meal model: `server/src/models/Meal.js`
+- Frontend shell: `client/src/App.jsx`
+- Frontend styling: `client/src/index.css`

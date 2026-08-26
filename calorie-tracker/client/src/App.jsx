@@ -13,15 +13,18 @@ export default function App() {
   const navigate = useNavigate()
 
   return (
-    <div className="min-h-screen bg-gray-50 text-gray-900">
-      <header className="p-4 bg-white shadow">
-        <div className="container mx-auto flex items-center justify-between">
-          <Link to="/" className="font-bold">Calorie Tracker</Link>
-          <nav className="space-x-4">
+    <div className="app-shell">
+      <header className="app-header">
+        <div className="content-wrap !py-4 flex items-center justify-between">
+          <Link to="/" className="brand-mark font-bold text-lg">CALORIE / TRACKER</Link>
+          <nav className="flex items-center gap-5 text-sm font-semibold">
             {user ? (
               <>
-                <span className="text-sm">{user.name || user.email}</span>
-                <button onClick={() => { logout(); navigate('/login') }} className="text-sm text-red-600">Logout</button>
+                <Link to="/" className="nav-link hidden sm:inline">Dashboard</Link>
+                <Link to="/meals" className="nav-link hidden sm:inline">Meals</Link>
+                <Link to="/profile" className="nav-link hidden sm:inline">Profile</Link>
+                <span className="muted hidden md:inline">{user.name || user.email}</span>
+                <button onClick={() => { logout(); navigate('/login') }} className="nav-link">Log out</button>
               </>
             ) : (
               <>
@@ -32,7 +35,7 @@ export default function App() {
           </nav>
         </div>
       </header>
-      <main className="container mx-auto p-4">
+      <main className="content-wrap">
         <Routes>
           <Route path="/" element={<Dashboard />} />
           <Route path="/meals" element={<Meals />} />
