@@ -1,0 +1,36 @@
+# Dependencies
+node_modules/
+client/node_modules/
+server/node_modules/
+
+# Secrets and local environment files
+.env
+.env.*
+!.env.example
+client/.env
+client/.env.*
+!client/.env.example
+server/.env
+server/.env.*
+!server/.env.example
+
+# Build output and coverage
+dist/
+build/
+coverage/
+.nyc_output/
+
+# Runtime files, logs, and local test media
+*.log
+logs/
+server/tmp_*.jpg
+server/tmp_*.jpeg
+server/tmp_*.png
+server/tmp_*.webp
+server/uploads/
+
+# Local tooling and operating-system files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
